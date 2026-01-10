@@ -1,8 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const User = require('../models/User');
+const User = require('../models/User'); // Mongoose model
+const bcrypt = require('bcryptjs'); // For password hashing
+const jwt = require('jsonwebtoken');
 
-// Signup
+const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret';
+
+// ---------------------- Signup ----------------------
 router.post('/signup', async (req, res) => {
   try {
     const { name, email, password } = req.body;
@@ -16,10 +20,14 @@ router.post('/signup', async (req, res) => {
       return res.status(409).json({ error: 'User already exists' });
     }
 
-    const user = new User({ name, email, password });
+    // Hash password before saving
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const user = new User({ name, email, password: hashedPassword });
     await user.save();
 
-    const token = user.generateToken();
+    // Generate token
+    const token = jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: '1d' });
 
     res.status(201).json({
       token,
@@ -27,38 +35,43 @@ router.post('/signup', async (req, res) => {
     });
 
   } catch (err) {
-    // Validation errors (password length, email format, etc.)
-    if (err.name === "ValidationError") {
-      return res.status(400).json({
-        error: Object.values(err.errors)[0].message
-      });
-    }
-
     console.error("Signup error:", err);
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-
-// Login
-async function login(email, password) {
+// ---------------------- Login ----------------------
+router.post('/login', async (req, res) => {
   try {
-    const res = await fetch(`${API_URL}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password })
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ error: "Email and password are required" });
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(401).json({ error: "Invalid email or password" });
+    }
+
+    // Compare password
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(401).json({ error: "Invalid email or password" });
+    }
+
+    // Generate token
+    const token = jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: '1d' });
+
+    res.json({
+      token,
+      user: { id: user._id, name: user.name, email: user.email }
     });
-    const data = await res.json();
-    if (!res.ok) throw data;
 
-    // Save token and username
-    localStorage.setItem("token", data.token);
-    localStorage.setItem("userName", data.user.name); // Save name
-    return data;
   } catch (err) {
-    return Promise.reject({ error: err.error || "Invalid email or password" });
+    console.error("Login error:", err);
+    res.status(500).json({ error: "Server error" });
   }
-}
-
+});
 
 module.exports = router;
