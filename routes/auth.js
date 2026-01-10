@@ -41,24 +41,24 @@ router.post('/signup', async (req, res) => {
 
 
 // Login
-router.post('/login', async (req, res) => {
+async function login(email, password) {
   try {
-    const { email, password } = req.body;
-    const user = await User.findOne({ email });
-    if (!user) return res.status(401).json({ error: 'Invalid credentials' });
-
-    const isMatch = await user.comparePassword(password);
-    if (!isMatch) return res.status(401).json({ error: 'Invalid credentials' });
-
-    const token = user.generateToken();
-    res.json({
-      token,
-      user: { id: user._id, name: user.name, email: user.email }
+    const res = await fetch(`${API_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
     });
+    const data = await res.json();
+    if (!res.ok) throw data;
+
+    // Save token and username
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("userName", data.user.name); // Save name
+    return data;
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
+    return Promise.reject({ error: err.error || "Invalid email or password" });
   }
-});
+}
+
 
 module.exports = router;
