@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
-// ✅ Define schema FIRST
+//Define schema FIRST
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -19,24 +19,23 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: true,
-      minlength: 6,
     },
   },
   { timestamps: true }
 );
 
-// ✅ Hash password before saving (ONLY ONCE)
+// Hash password before saving (ONLY ONCE)
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
   this.password = await bcrypt.hash(this.password, 10);
 });
 
-// ✅ Compare password
+// Compare password
 userSchema.methods.comparePassword = function (password) {
   return bcrypt.compare(password, this.password);
 };
 
-// ✅ Generate JWT
+// Generate JWT
 userSchema.methods.generateToken = function () {
   if (!process.env.JWT_SECRET) {
     throw new Error("JWT_SECRET missing");
